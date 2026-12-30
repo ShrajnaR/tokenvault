@@ -35,7 +35,8 @@ public class LoadTest {
             });
         }
 
-        try (var pool = Executors.newFixedThreadPool(20)) {
+        var pool = Executors.newFixedThreadPool(20);
+        try {
             long start = System.nanoTime();
             List<Long> times = new ArrayList<>();
             for (var future : pool.invokeAll(calls)) times.add(future.get());
@@ -43,6 +44,8 @@ public class LoadTest {
             Collections.sort(times);
             System.out.printf("requests/sec: %.0f, p50: %d ms, p95: %d ms%n",
                 times.size() / seconds, times.get(249), times.get(474));
+        } finally {
+            pool.shutdown();
         }
     }
 
