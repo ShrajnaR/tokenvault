@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import java.security.Principal;
 
 @RestController
 @RequestMapping("/tokens")
@@ -21,9 +22,9 @@ public class TokenController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TokenService.TokenView create(
-            @RequestHeader("X-Requestor-Id") String requestorId, // temporary until step 4
+            Principal caller,
             @RequestHeader("Idempotency-Key") String idemKey,
             @Valid @RequestBody CreateToken body) {
-        return service.create(requestorId, idemKey, body.pan());
+        return service.create(caller.getName(), idemKey, body.pan());
     }
 }

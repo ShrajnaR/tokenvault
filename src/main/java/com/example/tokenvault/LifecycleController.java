@@ -2,6 +2,7 @@ package com.example.tokenvault;
 
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
+import java.security.Principal;
 
 @RestController
 public class LifecycleController {
@@ -11,9 +12,9 @@ public class LifecycleController {
 
     @PutMapping("/tokens/{id}/status/{target}")
     public LifecycleService.Status change(
-            @RequestHeader("X-Requestor-Id") String requestorId,
+            Principal caller,
             @PathVariable UUID id,
             @PathVariable LifecycleService.Status target) {
-        return service.change(requestorId, id, target);
+        return service.change(caller.getName(), id, target);
     }
 }
