@@ -54,6 +54,8 @@ public class TokenService {
             values (?, ?, ?, ?, ?, 'ACTIVE')
             """,
             id, token, hmac("pan|" + pan), pan.substring(pan.length() - 4), requestorId);
+        db.update("insert into token_audit (token_id, actor, to_status) values (?, ?, 'ACTIVE')",
+                id, requestorId);
         return find(id);
     }
 
