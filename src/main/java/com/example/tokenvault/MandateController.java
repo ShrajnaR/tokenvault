@@ -19,7 +19,7 @@ public class MandateController {
     public record SignedRequest(@NotNull @Pattern(regexp = SAFE) String merchantId,
                                 @Positive long amount,
                                 @NotNull @Pattern(regexp = SAFE) String requestId,
-                                @NotBlank String signature) {}
+                                @NotBlank @Size(max = 200) String signature) {}
 
     private final MandateService service;
 
