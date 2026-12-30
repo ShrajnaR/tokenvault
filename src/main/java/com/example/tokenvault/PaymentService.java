@@ -17,16 +17,18 @@ public class PaymentService {
         this.mandates = mandates;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public String pay(String owner, UUID mandateId, MandateController.SignedRequest r) {
-        // Lock first, so every check below sees the latest committed data
         var rows = db.queryForList("""
             select m.total_budget, m.spent
             from mandate m join token t on t.id = m.token_id
             where m.id = ? and t.requestor_id = ?
             for update
             """, mandateId, owner);
-        if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (rows.isEmpty()) {
+            record(owner, mandateId, r, "NOT_FOUND");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
 
         var earlier = db.queryForList(
             "select merchant_id, amount, signature, result from payment where mandate_id = ? and request_id = ?",
@@ -36,14 +38,21 @@ public class PaymentService {
             boolean same = p.get("merchant_id").equals(r.merchantId())
                 && ((Long) p.get("amount")) == r.amount()
                 && p.get("signature").equals(r.signature());
-            if (!same) throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Request ID was used for a different payment");
-            return (String) p.get("result"); // same answer, no second charge
+            if (!same) {
+                record(owner, mandateId, r, "REQUEST_ID_CONFLICT");
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Request ID was used for a different payment");
+            }
+            record(owner, mandateId, r, "REPLAY_" + p.get("result"));
+            return (String) p.get("result");
         }
 
         String check = mandates.verify(owner, mandateId, r.merchantId(),
             r.amount(), r.requestId(), r.signature());
-        if (!check.equals("VALID")) return check;
+        if (!check.equals("VALID")) {
+            record(owner, mandateId, r, check);
+            return check;
+        }
 
         long left = (Long) rows.get(0).get("total_budget") - (Long) rows.get(0).get("spent");
         String result = r.amount() <= left ? "APPROVED" : "INSUFFICIENT_BUDGET";
@@ -55,6 +64,16 @@ public class PaymentService {
         if (result.equals("APPROVED")) {
             db.update("update mandate set spent = spent + ? where id = ?", r.amount(), mandateId);
         }
+        record(owner, mandateId, r, result);
         return result;
+    }
+
+    private void record(String owner, UUID mandateId,
+                        MandateController.SignedRequest r, String outcome) {
+        db.update("""
+            insert into payment_attempt
+                (mandate_id, actor, request_id, merchant_id, amount, outcome)
+            values (?, ?, ?, ?, ?, ?)
+            """, mandateId, owner, r.requestId(), r.merchantId(), r.amount(), outcome);
     }
 }
